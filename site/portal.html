@@ -67,10 +67,11 @@
         <h2>Your lots</h2>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Lot</th><th>Status</th><th>Owners</th><th>Name on tax record</th><th class="num">Yearly dues</th><th class="num" data-balance hidden>Balance</th></tr></thead>
+            <thead><tr><th>Lot</th><th>Status</th><th>Owners</th><th>Name on tax record</th><th class="num">HOA Yearly Dues</th><th class="num" data-balance hidden>Balance</th><th class="num">County value</th><th>Look it up</th></tr></thead>
             <tbody id="my-lots"></tbody>
           </table>
         </div>
+        <p class="muted small-print">County value is the assessed value on the 2026 Wayne County tax bill. A home can sell for more or less. Zillow and Realtor.com open on your street until the board has your house number. Tax bill copies your map number for the county&rsquo;s search.</p>
 
         <!-- Balances are hidden from owners until the board settles who owes what (SHOW_BALANCES in js/portal.js) -->
         <div data-balance hidden>
@@ -150,6 +151,17 @@
             <button type="button" class="secondary" data-close>Cancel</button>
           </div>
         </form>
+      </dialog>
+
+      <dialog id="tax-dialog" class="card owner-dialog" aria-labelledby="tax-title">
+        <h2 id="tax-title">Find your tax bill</h2>
+        <p id="tax-copied">Your map number is copied:</p>
+        <p class="tax-map"><strong id="tax-map"></strong></p>
+        <p>On the county&rsquo;s tax site, paste it into the <strong>Map Number</strong> box and press <strong>Search</strong>. Their site can&rsquo;t open a bill straight from a link, so this is the quickest way there.</p>
+        <div class="actions">
+          <button type="button" id="tax-open">Open the county tax site</button>
+          <button type="button" class="secondary" data-close>Close</button>
+        </div>
       </dialog>
     </main>
 

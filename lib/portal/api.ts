@@ -526,18 +526,30 @@ function suggestOwners(request: SignupRequest, data: SheetData): string[] {
   return [...new Set(ids)].filter((id) => !admins.has(id));
 }
 
+/** One lot as the owner page shows it. */
+interface LotView {
+  lot: string;
+  status: string;
+  annualDues: number;
+  balance: number;
+  owners: string[];
+  taxNames: string[];
+  taxMap: string;
+  street: string;
+  houseNumber: string;
+  assessedValue: number;
+}
+
 /**
- * Describes one of the member's lots: status, dues, balance, and the owners' names two ways,
+ * Describes one of the member's lots: status, dues, balance, the owners' names two ways,
  * matching the Lots tab: people's first and last names (column C, so a company adds nothing)
- * and the names on the tax record (column D, where company names appear).
+ * and the names on the tax record (column D, where company names appear), plus what the page
+ * needs to link the lot to Zillow, Realtor.com and the county tax site.
  * @param lot the lot
  * @param data the sheet
  * @returns the lot view
  */
-function describeLot(
-  lot: Lot,
-  data: SheetData,
-): { lot: string; status: string; annualDues: number; balance: number; owners: string[]; taxNames: string[] } {
+function describeLot(lot: Lot, data: SheetData): LotView {
   const owners = ownersOf(lot, data);
   return {
     lot: lot.lot,
@@ -546,6 +558,10 @@ function describeLot(
     balance: balanceFor(lot.lot, data.ledger),
     owners: unique(owners.map((owner) => `${owner.firstName} ${owner.lastName}`.trim())),
     taxNames: unique(owners.map((owner) => owner.taxName)),
+    taxMap: lot.taxMap,
+    street: lot.street,
+    houseNumber: lot.houseNumber,
+    assessedValue: lot.assessedValue,
   };
 }
 

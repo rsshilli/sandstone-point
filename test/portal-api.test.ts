@@ -113,6 +113,8 @@ describe('portal API', () => {
     expect(body.lots.map((lot: { lot: string }) => lot.lot)).toEqual(['2', '3']);
     expect(body.lots[0]).toMatchObject({ balance: 80, owners: ['Pat Owner', 'Sam Owner'] });
     expect(body.lots[1]).toMatchObject({ balance: 200 });
+    expect(body.lots[0]).toMatchObject({ taxMap: '003-50-01-002.00', street: 'Example Trail', houseNumber: '12', assessedValue: 245000 });
+    expect(body.lots[1]).toMatchObject({ houseNumber: '', assessedValue: 30000 });
     expect(body.totalOwed).toBe(280);
     expect(body.ledger).toHaveLength(3);
     expect(body.allLots).toBeUndefined();
@@ -414,13 +416,19 @@ describe('parseSheet', () => {
     expect(data.requests.map((request) => request.status)).toEqual(['Approved', 'Pending']);
   });
 
-  it('should read lot status and dues from after the two owner-name columns', () => {
+  it('should read lot status and dues from after the two owner-name columns, and the tax record columns after Notes', () => {
     const data = parseSheet({
       owners: [],
-      lots: [[7, 'O-1, O-2', 'Pat Owner, Sam Owner', 'OWNER PAT, OWNER SAM', 'Vacant lot', 200, 0, '', '003-50-01-007.00', 'Example Trail']],
+      lots: [
+        [7, 'O-1, O-2', 'Pat Owner, Sam Owner', 'OWNER PAT, OWNER SAM', 'Vacant lot', 200, 0, '', '003-50-01-007.00', 'Example Trail', 41, '$98,500'],
+        [8, 'O-3', '', '', 'Vacant lot', 200, 0, '', '003-50-01-008.00', 'Example Trail'],
+      ],
       payments: [],
       requests: [],
     });
-    expect(data.lots).toEqual([{ lot: '7', ownerIds: ['O-1', 'O-2'], status: 'Vacant lot', annualDues: 200 }]);
+    expect(data.lots).toEqual([
+      { lot: '7', ownerIds: ['O-1', 'O-2'], status: 'Vacant lot', annualDues: 200, taxMap: '003-50-01-007.00', street: 'Example Trail', houseNumber: '41', assessedValue: 98500 },
+      { lot: '8', ownerIds: ['O-3'], status: 'Vacant lot', annualDues: 200, taxMap: '003-50-01-008.00', street: 'Example Trail', houseNumber: '', assessedValue: 0 },
+    ]);
   });
 });

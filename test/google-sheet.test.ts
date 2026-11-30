@@ -48,7 +48,7 @@ describe('Google Sheets source', () => {
     expect(claims).toMatchObject({ iss: CONFIG.client_email, scope: 'https://www.googleapis.com/auth/spreadsheets' });
     const read = new URL(seen[1].url);
     expect(read.pathname).toBe('/v4/spreadsheets/SHEET123/values:batchGet');
-    expect(read.searchParams.getAll('ranges')).toEqual(['Owners!A2:K', 'Lots!A2:J', 'Payments!A2:G', "'Sign-up requests'!A2:I"]);
+    expect(read.searchParams.getAll('ranges')).toEqual(['Owners!A2:K', 'Lots!A2:L', 'Payments!A2:G', "'Sign-up requests'!A2:I"]);
     expect(read.searchParams.get('valueRenderOption')).toBe('UNFORMATTED_VALUE');
   });
 

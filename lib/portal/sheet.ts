@@ -7,7 +7,7 @@
  *   G Mailing address, H Role (Owner/Admin), I Gate code, J Status (Active/Inactive), K Notes
  * - Lots: A Lot, B Owner IDs, C Owner names (formula, first and last), D Owner names on tax record
  *   (formula), E Lot status, F Annual dues, G Balance owed (formula), H Notes, I Tax map number,
- *   J Street
+ *   J Street, K House number, L Assessed value (from the county tax bill)
  * - Payments: A Date, B Lot, C Description, D Charge, E Payment, F Method, G Recorded by
  * - Sign-up requests: A Submitted, B Name, C Email, D Phone, E Lot(s) claimed, F Status,
  *   G Reviewed by, H Reviewed on, I Notes
@@ -24,7 +24,7 @@ export const TABS = {
 /** The A1 ranges read for each tab (row 2 down, all used columns). */
 export const READ_RANGES = {
   owners: `${TABS.owners}!A2:K`,
-  lots: `${TABS.lots}!A2:J`,
+  lots: `${TABS.lots}!A2:L`,
   payments: `${TABS.payments}!A2:G`,
   requests: `'${TABS.requests}'!A2:I`,
 } as const;
@@ -63,6 +63,14 @@ export interface Lot {
   ownerIds: string[];
   status: string;
   annualDues: number;
+  /** County tax map number, e.g. "003-50-01-050.00" ("" when the lot has no tax bill). */
+  taxMap: string;
+  /** Street name from the tax record, without a house number. */
+  street: string;
+  /** House number, filled in by the board as they learn it ("" until then). */
+  houseNumber: string;
+  /** Assessed value from the latest county tax bill, or 0 when unknown. */
+  assessedValue: number;
 }
 
 /** A charge or payment on the Payments tab. */
@@ -223,6 +231,10 @@ function parseLot(cells: Cell[]): Lot | undefined {
       .filter((id) => id.length > 0),
     status: text(cells[4]),
     annualDues: amount(cells[5]),
+    taxMap: text(cells[8]),
+    street: text(cells[9]),
+    houseNumber: text(cells[10]),
+    assessedValue: amount(cells[11]),
   };
 }
 

@@ -2,8 +2,10 @@
 // sign-up requests. All text from the sheet is inserted with textContent, never as HTML.
 import { api, goToLogin, isSignedIn, signOut } from './auth.js';
 import { showLotMap } from './lot-map.js';
+import { propertyLinks, TAX_SEARCH_URL } from './property-links.js';
 
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+const wholeDollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 /**
  * Whether owners see what they owe (the "You owe" box, the Balance column, charges and payments).
  * Off until the board settles who owes what; admins still see balances on the Admin tab.
@@ -105,6 +107,7 @@ function showMember(me) {
       if (SHOW_BALANCES) {
         row.push(num(money.format(lot.balance)));
       }
+      row.push(num(lot.assessedValue > 0 ? wholeDollars.format(lot.assessedValue) : '—'), lookUpLinks(lot));
       return row;
     }),
   );
@@ -130,6 +133,65 @@ function showMember(me) {
     wireBoardForm(me.email);
   }
   document.getElementById('member').hidden = false;
+}
+
+/**
+ * Builds a lot's "Look it up" cell: Zillow, Realtor.com and the county tax bill, each opening in
+ * a new tab, with the tax map number to search by.
+ * @param {{street: string, houseNumber: string, taxMap: string}} lot
+ * @returns {Node}
+ */
+function lookUpLinks(lot) {
+  const links = propertyLinks(lot);
+  if (links.length === 0) {
+    return document.createTextNode('—');
+  }
+  const cell = el('span', { class: 'look-up' });
+  links.forEach((link, index) => {
+    if (index > 0) {
+      cell.append(' · ');
+    }
+    const anchor = el('a', { href: link.href, title: link.title, target: '_blank', rel: 'noopener noreferrer' }, link.label);
+    if (link.mapNumber) {
+      anchor.addEventListener('click', (event) => {
+        event.preventDefault();
+        showTaxHelp(link.mapNumber);
+      });
+    }
+    cell.append(anchor);
+  });
+  if (lot.taxMap) {
+    cell.append(el('small', { class: 'muted' }, `Map ${lot.taxMap}`));
+  }
+  return cell;
+}
+
+/**
+ * The county's tax site can't open a bill from a link, so the "Tax bill" link copies the lot's
+ * map number and explains where to paste it. If the browser refuses the copy, the number is
+ * still shown, selected on click, to copy by hand.
+ * @param {string} mapNumber the lot's tax map number
+ */
+async function showTaxHelp(mapNumber) {
+  const dialog = document.getElementById('tax-dialog');
+  if (!dialog.dataset.wired) {
+    dialog.dataset.wired = 'yes';
+    dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
+    document.getElementById('tax-open').addEventListener('click', () => {
+      window.open(TAX_SEARCH_URL, '_blank', 'noopener');
+      dialog.close();
+    });
+  }
+  document.getElementById('tax-map').textContent = mapNumber;
+  // Wrapped so a browser without the clipboard API (or a refusal) lands in the same fallback.
+  const copied = await Promise.resolve()
+    .then(() => navigator.clipboard.writeText(mapNumber))
+    .then(
+    () => true,
+    () => false,
+  );
+  document.getElementById('tax-copied').textContent = copied ? 'Your map number is copied:' : 'Copy your map number:';
+  dialog.showModal();
 }
 
 /**

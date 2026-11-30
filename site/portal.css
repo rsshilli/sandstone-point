@@ -143,6 +143,9 @@ td.num, th.num { text-align: right; white-space: nowrap; }
 .request .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: end; }
 .request .actions label { flex: 1 1 16rem; }
 td button.link { display: block; text-align: left; font-size: inherit; }
+.look-up { white-space: nowrap; }
+.look-up small { display: block; font-size: 0.82rem; }
+.small-print { font-size: 0.9rem; margin-top: 0.5rem; }
 
 /* Owner contact window */
 .owner-dialog { width: min(32rem, calc(100vw - 2rem)); color: var(--ink); }
@@ -153,6 +156,7 @@ td button.link { display: block; text-align: left; font-size: inherit; }
 .owner-dialog dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
 .owner-dialog .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
 .owner-dialog .message { margin-top: 0.5rem; }
+.tax-map { font-size: 1.3rem; margin: 0.2rem 0 1rem; user-select: all; }
 
 footer { background: var(--lake-deep); color: #cfe0e9; }
 .footer-inner { max-width: 1100px; margin: 0 auto; padding: 2rem 1.25rem 2.4rem; text-align: center; }
