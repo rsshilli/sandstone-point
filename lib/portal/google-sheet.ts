@@ -1,5 +1,5 @@
 import { createSign } from 'node:crypto';
-import { READ_RANGES, TABS, type Cell, type LotAddress, type NewSignupRequest, type OwnerContact, type SheetSource, type SheetValues } from './sheet';
+import { READ_RANGES, TABS, type Cell, type LotDetails, type NewSignupRequest, type OwnerContact, type SheetSource, type SheetValues } from './sheet';
 
 /**
  * Which spreadsheet to open, and optionally a service account key. Without a key, the token
@@ -91,13 +91,16 @@ export class GoogleSheetSource implements SheetSource {
   }
 
   /** @inheritdoc */
-  async setLotAddress(row: number, address: LotAddress): Promise<void> {
+  async setLotDetails(row: number, details: LotDetails): Promise<void> {
     const data: { range: string; values: string[][] }[] = [];
-    if (address.street !== undefined) {
-      data.push({ range: `${TABS.lots}!J${row}`, values: [[address.street]] });
+    if (details.status !== undefined) {
+      data.push({ range: `${TABS.lots}!E${row}`, values: [[details.status]] });
     }
-    if (address.houseNumber !== undefined) {
-      data.push({ range: `${TABS.lots}!K${row}`, values: [[address.houseNumber]] });
+    if (details.street !== undefined) {
+      data.push({ range: `${TABS.lots}!J${row}`, values: [[details.street]] });
+    }
+    if (details.houseNumber !== undefined) {
+      data.push({ range: `${TABS.lots}!K${row}`, values: [[details.houseNumber]] });
     }
     if (data.length > 0) {
       await this.call('POST', '/values:batchUpdate', { valueInputOption: 'RAW', data });

@@ -155,13 +155,21 @@
 
       <dialog id="lot-dialog" class="card owner-dialog" aria-labelledby="lot-title">
         <h2 id="lot-title"></h2>
-        <p class="muted">The owner&rsquo;s Zillow and Realtor.com links use this address. It saves to the Lots tab of the owner records.</p>
+        <p class="muted">Saves to the Lots tab of the owner records. The owner&rsquo;s Zillow and Realtor.com links use the address.</p>
         <p class="message" id="lot-message" role="alert" hidden></p>
         <form id="lot-form">
+          <label>Status
+            <select name="status">
+              <option value="" data-unset>Not set</option>
+              <option>House built</option>
+              <option>Under construction</option>
+              <option>Vacant lot</option>
+            </select>
+          </label>
           <label>House number <small>Leave blank if the lot has none yet</small><input name="houseNumber" autocomplete="off" maxlength="10" /></label>
           <label>Street <input name="street" autocomplete="off" maxlength="80" /></label>
           <div class="actions">
-            <button type="submit">Save address</button>
+            <button type="submit">Save lot</button>
             <button type="button" class="secondary" data-close>Close</button>
           </div>
         </form>

@@ -314,7 +314,7 @@ function renderAllLots() {
       addressButton(lot),
       ownerLinks(lot.people, 'name'),
       ownerLinks(lot.people, 'taxName'),
-      lot.status || '—',
+      statusButton(lot),
       num(money.format(lot.balance)),
       lot.gateCodes.join(', ') || '—',
       lot.hasLogin ? 'Yes' : 'No',
@@ -351,69 +351,91 @@ function addressButton(lot) {
 }
 
 /**
- * One button that opens the address window for a lot.
+ * One button that opens the lot window for a lot.
  * @param {any} lot the admin row
  * @param {string} label the button text
+ * @param {'status'|'houseNumber'|'street'} focus the field to start in
  * @returns {HTMLButtonElement}
  */
-function addressLink(lot, label) {
-  const button = el('button', { type: 'button', class: 'link', title: `Edit lot ${lot.lot}'s address` }, label);
-  button.addEventListener('click', () => openLotAddress(lot.lot));
+function addressLink(lot, label, focus = lot.street ? 'houseNumber' : 'street') {
+  const button = el('button', { type: 'button', class: 'link', title: `Edit lot ${lot.lot}` }, label);
+  button.addEventListener('click', () => openLotDetails(lot.lot, focus));
   return button;
 }
 
 /**
- * Opens the address window for a lot, filled with what the sheet has.
- * @param {string} lotNumber the lot
+ * The admin table's status cell: the status as a button that opens the lot window.
+ * @param {any} lot the admin row
+ * @returns {HTMLButtonElement}
  */
-function openLotAddress(lotNumber) {
+function statusButton(lot) {
+  return addressLink(lot, lot.status || 'Set status', 'status');
+}
+
+/**
+ * Opens the lot window (status and address), filled with what the sheet has.
+ * @param {string} lotNumber the lot
+ * @param {'status'|'houseNumber'|'street'} focus the field to start in
+ */
+function openLotDetails(lotNumber, focus) {
   const dialog = document.getElementById('lot-dialog');
   const form = document.getElementById('lot-form');
   if (!dialog.dataset.wired) {
     dialog.dataset.wired = 'yes';
     dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
-    form.addEventListener('submit', saveLotAddress);
+    form.addEventListener('submit', saveLotDetails);
   }
   openLot = adminLots.find((lot) => lot.lot === lotNumber);
   if (!openLot) {
     showMessage('That lot is no longer in the sheet. Refresh the page.');
     return;
   }
-  document.getElementById('lot-title').textContent = `Lot ${openLot.lot} address`;
+  document.getElementById('lot-title').textContent = `Lot ${openLot.lot}`;
   document.getElementById('lot-message').hidden = true;
+  const status = form.elements.namedItem('status');
+  status.querySelectorAll('[data-typed]').forEach((option) => option.remove());
+  // "Not set" is offered only while the lot has no status; once set, a lot is always one of the three.
+  status.querySelector('[data-unset]').hidden = Boolean(openLot.status);
+  status.value = openLot.status;
+  if (status.value !== openLot.status) {
+    // A word typed into the sheet by hand that isn't one of the three: show it so a save keeps it.
+    status.append(el('option', { 'data-typed': '' }, openLot.status));
+    status.value = openLot.status;
+  }
   form.elements.namedItem('houseNumber').value = openLot.houseNumber;
   form.elements.namedItem('street').value = openLot.street;
   dialog.showModal();
-  form.elements.namedItem(openLot.street ? 'houseNumber' : 'street').focus();
+  form.elements.namedItem(focus).focus();
 }
 
 /**
- * Saves the address window to the sheet, then redraws both lot tables (the admin's own lots
+ * Saves the lot window to the sheet, then redraws both lot tables (the admin's own lots
  * may be among them) and closes the window.
  * @param {SubmitEvent} event the form's submit
  */
-async function saveLotAddress(event) {
+async function saveLotDetails(event) {
   event.preventDefault();
   const form = event.target;
   const button = form.querySelector('button[type=submit]');
   const note = document.getElementById('lot-message');
   button.disabled = true;
   try {
-    await api('/api/admin/lots/address', {
+    await api('/api/admin/lots/update', {
       method: 'POST',
       body: {
         lot: openLot.lot,
+        status: form.elements.namedItem('status').value,
         houseNumber: form.elements.namedItem('houseNumber').value,
         street: form.elements.namedItem('street').value,
         // What this page showed, so the server can refuse if the sheet changed since.
-        previous: { houseNumber: openLot.houseNumber, street: openLot.street },
+        previous: { status: openLot.status, houseNumber: openLot.houseNumber, street: openLot.street },
       },
     });
     const me = await api('/api/me');
     showAdmin(me.allLots);
     fillMyLots(me.lots, await loadLotShapes());
     document.getElementById('lot-dialog').close();
-    showMessage(`Saved lot ${openLot.lot}'s address.`, 'info');
+    showMessage(`Saved lot ${openLot.lot}.`, 'info');
   } catch (error) {
     note.textContent = error.message;
     note.className = 'message error';

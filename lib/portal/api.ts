@@ -1,4 +1,4 @@
-import { readSheet, type LedgerEntry, type Lot, type LotAddress, type Owner, type OwnerContact, type SheetData, type SheetSource, type SignupRequest } from './sheet';
+import { LOT_STATUSES, readSheet, type LedgerEntry, type Lot, type LotDetails, type Owner, type OwnerContact, type SheetData, type SheetSource, type SignupRequest } from './sheet';
 import { AuthError, type Identity, type TokenVerifier } from './auth';
 import { BOARD_EMAIL, type BoardMailer } from './mailer';
 
@@ -119,7 +119,7 @@ export class HttpError extends Error {
  * - POST /api/admin/requests/reject   admins: turn a request down
  * - GET  /api/admin/owners            admins: every owner record with its contact details
  * - POST /api/admin/owners/contact    admins: change an owner's email(s), phone and mailing address
- * - POST /api/admin/lots/address      admins: change a lot's house number and street
+ * - POST /api/admin/lots/update       admins: change a lot's status, house number and street
  * - POST /api/messages                owners: email a message to the board's mailing list
  * @param request the incoming call
  * @param deps the sheet, the token checker, the board mailer and the clock
@@ -145,8 +145,8 @@ export async function handleApiRequest(request: ApiRequest, deps: ApiDeps): Prom
         return { status: 200, body: listOwnerContacts(requireAdmin(identity, await readSheet(deps.source))) };
       case 'POST /api/admin/owners/contact':
         return await saveOwnerContact(identity, parseBody(request.body), deps.source);
-      case 'POST /api/admin/lots/address':
-        return await saveLotAddress(identity, parseBody(request.body), deps.source);
+      case 'POST /api/admin/lots/update':
+        return await saveLotDetails(identity, parseBody(request.body), deps.source);
       case 'POST /api/messages':
         return await sendBoardMessage(identity, parseBody(request.body), deps, now);
       default:
@@ -373,15 +373,16 @@ async function saveOwnerContact(identity: Identity, body: Record<string, unknown
 }
 
 /**
- * Saves a lot's house number and street (Lots columns K and J), which the owner page uses for
- * its Zillow and Realtor.com links. Refused when the sheet changed after the admin's page
- * loaded the lot, so an old page can't undo someone else's fix.
+ * Saves a lot's status (Lots column E: house built, under construction or vacant) and its
+ * house number and street (columns K and J, which the owner page uses for its Zillow and
+ * Realtor.com links). Refused when the sheet changed after the admin's page loaded the lot,
+ * so an old page can't undo someone else's fix.
  * @param identity the admin
- * @param body the parsed body: lot, houseNumber, street, and previous: { houseNumber, street } as the page loaded them
+ * @param body the parsed body: lot, status, houseNumber, street, and previous: the same three as the page loaded them
  * @param source the sheet
- * @returns 200 with the lot's address after the save
+ * @returns 200 with the lot's details after the save
  */
-async function saveLotAddress(identity: Identity, body: Record<string, unknown>, source: SheetSource): Promise<ApiResponse> {
+async function saveLotDetails(identity: Identity, body: Record<string, unknown>, source: SheetSource): Promise<ApiResponse> {
   // Fresh, not cached: the write goes by row number, so the rows must be as they are right now.
   const data = requireAdmin(identity, await readSheet(source, true));
   const lot = data.lots.find((candidate) => candidate.lot === String(body.lot ?? ''));
@@ -389,30 +390,37 @@ async function saveLotAddress(identity: Identity, body: Record<string, unknown>,
     throw new HttpError(404, 'That lot is no longer in the sheet. Refresh the page.');
   }
   const loaded = (typeof body.previous === 'object' && body.previous !== null ? body.previous : {}) as Record<string, unknown>;
-  if (loaded.houseNumber !== lot.houseNumber || loaded.street !== lot.street) {
-    throw new HttpError(409, 'Someone changed this lot’s address since your page loaded it. Refresh the page to see the latest.');
+  if (loaded.houseNumber !== lot.houseNumber || loaded.street !== lot.street || loaded.status !== lot.status) {
+    throw new HttpError(409, 'Someone changed this lot since your page loaded it. Refresh the page to see the latest.');
   }
+  const status = field(body.status, 'Status', false);
   const houseNumber = field(body.houseNumber, 'House number', false, MAX_HOUSE_NUMBER);
   const street = field(body.street, 'Street', false, MAX_STREET);
   // Only what changed is checked, so a value already in the sheet with an odd character (typed
-  // there by hand) doesn't stop an admin saving the other field.
+  // there by hand) doesn't stop an admin saving another field.
+  if (status !== lot.status && !(LOT_STATUSES as readonly string[]).includes(status)) {
+    throw new HttpError(400, `Status must be one of: ${LOT_STATUSES.join(', ')}.`);
+  }
   if (houseNumber !== lot.houseNumber && !/^[0-9A-Za-z-]*$/.test(houseNumber)) {
     throw new HttpError(400, 'A house number can only have digits, letters and dashes, like 143 or 12A.');
   }
   if (street !== lot.street && !/^[A-Za-z0-9 .'-]*$/.test(street)) {
     throw new HttpError(400, 'A street name can only have letters, digits, spaces, periods, apostrophes and dashes.');
   }
-  const address: LotAddress = {};
+  const details: LotDetails = {};
+  if (status !== lot.status) {
+    details.status = status;
+  }
   if (houseNumber !== lot.houseNumber) {
-    address.houseNumber = houseNumber;
+    details.houseNumber = houseNumber;
   }
   if (street !== lot.street) {
-    address.street = street;
+    details.street = street;
   }
-  if (address.houseNumber !== undefined || address.street !== undefined) {
-    await source.setLotAddress(lot.row, address);
+  if (Object.keys(details).length > 0) {
+    await source.setLotDetails(lot.row, details);
   }
-  return { status: 200, body: { ok: true, lot: lot.lot, houseNumber, street } };
+  return { status: 200, body: { ok: true, lot: lot.lot, status, houseNumber, street } };
 }
 
 /**

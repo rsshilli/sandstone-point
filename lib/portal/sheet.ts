@@ -161,15 +161,19 @@ export interface SheetSource {
    */
   setOwnerContact(row: number, contact: OwnerContact): Promise<void>;
   /**
-   * Replaces a lot's Street and House number cells (only the ones given).
+   * Replaces a lot's Lot status, Street and House number cells (only the ones given).
    * @param row the lot's spreadsheet row
-   * @param address the new values
+   * @param details the new values
    */
-  setLotAddress(row: number, address: LotAddress): Promise<void>;
+  setLotDetails(row: number, details: LotDetails): Promise<void>;
 }
 
-/** A lot's address cells on the Lots tab: J Street, K House number. */
-export interface LotAddress {
+/** The lot statuses admins can pick (the sheet's Lot status column uses these words). */
+export const LOT_STATUSES = ['House built', 'Under construction', 'Vacant lot'] as const;
+
+/** A lot's cells an admin can change on the Lots tab: E Lot status, J Street, K House number. */
+export interface LotDetails {
+  status?: string;
   street?: string;
   houseNumber?: string;
 }

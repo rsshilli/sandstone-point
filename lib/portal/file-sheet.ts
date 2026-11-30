@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { Cell, LotAddress, NewSignupRequest, OwnerContact, SheetSource, SheetValues } from './sheet';
+import type { Cell, LotDetails, NewSignupRequest, OwnerContact, SheetSource, SheetValues } from './sheet';
 
 /**
  * A stand-in for the Google Sheet, kept in a JSON file with the same rows and columns. Used for
@@ -63,14 +63,17 @@ export class FileSheetSource implements SheetSource {
   }
 
   /** @inheritdoc */
-  async setLotAddress(row: number, address: LotAddress): Promise<void> {
+  async setLotDetails(row: number, details: LotDetails): Promise<void> {
     const values = this.load();
     const cells = rowCells(values.lots, row, 12);
-    if (address.street !== undefined) {
-      cells[9] = address.street;
+    if (details.status !== undefined) {
+      cells[4] = details.status;
     }
-    if (address.houseNumber !== undefined) {
-      cells[10] = address.houseNumber;
+    if (details.street !== undefined) {
+      cells[9] = details.street;
+    }
+    if (details.houseNumber !== undefined) {
+      cells[10] = details.houseNumber;
     }
     this.save(values);
   }
