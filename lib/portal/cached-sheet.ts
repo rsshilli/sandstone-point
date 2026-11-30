@@ -1,4 +1,4 @@
-import type { NewSignupRequest, OwnerContact, SheetSource, SheetValues } from './sheet';
+import type { LotAddress, NewSignupRequest, OwnerContact, SheetSource, SheetValues } from './sheet';
 
 /**
  * Wraps a sheet source so repeated reads within a short window reuse one Google call. Any write
@@ -48,6 +48,11 @@ export class CachedSheetSource implements SheetSource {
   /** @inheritdoc */
   async setOwnerContact(row: number, contact: OwnerContact): Promise<void> {
     await this.write(() => this.inner.setOwnerContact(row, contact));
+  }
+
+  /** @inheritdoc */
+  async setLotAddress(row: number, address: LotAddress): Promise<void> {
+    await this.write(() => this.inner.setLotAddress(row, address));
   }
 
   /**

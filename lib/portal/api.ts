@@ -1,4 +1,4 @@
-import { readSheet, type LedgerEntry, type Lot, type Owner, type OwnerContact, type SheetData, type SheetSource, type SignupRequest } from './sheet';
+import { readSheet, type LedgerEntry, type Lot, type LotAddress, type Owner, type OwnerContact, type SheetData, type SheetSource, type SignupRequest } from './sheet';
 import { AuthError, type Identity, type TokenVerifier } from './auth';
 import { BOARD_EMAIL, type BoardMailer } from './mailer';
 
@@ -88,6 +88,10 @@ const MAX_MESSAGE = 4000;
 const MAX_ADDRESS = 300;
 /** Longest email list accepted (a few addresses). */
 const MAX_EMAILS_FIELD = 300;
+/** Longest house number accepted (e.g. "1166-B"). */
+const MAX_HOUSE_NUMBER = 10;
+/** Longest street name accepted. */
+const MAX_STREET = 80;
 
 /** An error with an HTTP status and a message safe to show the visitor. */
 export class HttpError extends Error {
@@ -115,6 +119,7 @@ export class HttpError extends Error {
  * - POST /api/admin/requests/reject   admins: turn a request down
  * - GET  /api/admin/owners            admins: every owner record with its contact details
  * - POST /api/admin/owners/contact    admins: change an owner's email(s), phone and mailing address
+ * - POST /api/admin/lots/address      admins: change a lot's house number and street
  * - POST /api/messages                owners: email a message to the board's mailing list
  * @param request the incoming call
  * @param deps the sheet, the token checker, the board mailer and the clock
@@ -140,6 +145,8 @@ export async function handleApiRequest(request: ApiRequest, deps: ApiDeps): Prom
         return { status: 200, body: listOwnerContacts(requireAdmin(identity, await readSheet(deps.source))) };
       case 'POST /api/admin/owners/contact':
         return await saveOwnerContact(identity, parseBody(request.body), deps.source);
+      case 'POST /api/admin/lots/address':
+        return await saveLotAddress(identity, parseBody(request.body), deps.source);
       case 'POST /api/messages':
         return await sendBoardMessage(identity, parseBody(request.body), deps, now);
       default:
@@ -363,6 +370,49 @@ async function saveOwnerContact(identity: Identity, body: Record<string, unknown
     status: 200,
     body: { ok: true, emails: contact.emails ?? owner.emails, phone, mailingAddress },
   };
+}
+
+/**
+ * Saves a lot's house number and street (Lots columns K and J), which the owner page uses for
+ * its Zillow and Realtor.com links. Refused when the sheet changed after the admin's page
+ * loaded the lot, so an old page can't undo someone else's fix.
+ * @param identity the admin
+ * @param body the parsed body: lot, houseNumber, street, and previous: { houseNumber, street } as the page loaded them
+ * @param source the sheet
+ * @returns 200 with the lot's address after the save
+ */
+async function saveLotAddress(identity: Identity, body: Record<string, unknown>, source: SheetSource): Promise<ApiResponse> {
+  // Fresh, not cached: the write goes by row number, so the rows must be as they are right now.
+  const data = requireAdmin(identity, await readSheet(source, true));
+  const lot = data.lots.find((candidate) => candidate.lot === String(body.lot ?? ''));
+  if (!lot) {
+    throw new HttpError(404, 'That lot is no longer in the sheet. Refresh the page.');
+  }
+  const loaded = (typeof body.previous === 'object' && body.previous !== null ? body.previous : {}) as Record<string, unknown>;
+  if (loaded.houseNumber !== lot.houseNumber || loaded.street !== lot.street) {
+    throw new HttpError(409, 'Someone changed this lot’s address since your page loaded it. Refresh the page to see the latest.');
+  }
+  const houseNumber = field(body.houseNumber, 'House number', false, MAX_HOUSE_NUMBER);
+  const street = field(body.street, 'Street', false, MAX_STREET);
+  // Only what changed is checked, so a value already in the sheet with an odd character (typed
+  // there by hand) doesn't stop an admin saving the other field.
+  if (houseNumber !== lot.houseNumber && !/^[0-9A-Za-z-]*$/.test(houseNumber)) {
+    throw new HttpError(400, 'A house number can only have digits, letters and dashes, like 143 or 12A.');
+  }
+  if (street !== lot.street && !/^[A-Za-z0-9 .'-]*$/.test(street)) {
+    throw new HttpError(400, 'A street name can only have letters, digits, spaces, periods, apostrophes and dashes.');
+  }
+  const address: LotAddress = {};
+  if (houseNumber !== lot.houseNumber) {
+    address.houseNumber = houseNumber;
+  }
+  if (street !== lot.street) {
+    address.street = street;
+  }
+  if (address.houseNumber !== undefined || address.street !== undefined) {
+    await source.setLotAddress(lot.row, address);
+  }
+  return { status: 200, body: { ok: true, lot: lot.lot, houseNumber, street } };
 }
 
 /**

@@ -7,7 +7,7 @@ import { createTokenVerifier } from '../lib/portal/auth';
 import { FileSheetSource } from '../lib/portal/file-sheet';
 import { GoogleSheetSource, type GoogleSheetConfig } from '../lib/portal/google-sheet';
 import { LogBoardMailer } from '../lib/portal/mailer';
-import type { OwnerContact, SheetSource, SheetValues } from '../lib/portal/sheet';
+import type { LotAddress, OwnerContact, SheetSource, SheetValues } from '../lib/portal/sheet';
 import { startServer } from './serve';
 
 const ROOT = resolve(__dirname, '..');
@@ -50,7 +50,7 @@ async function main(): Promise<void> {
   });
   server.on('listening', () => {
     console.log(`\nSandstone Point with owner login: http://localhost:${SITE_PORT}/login.html`);
-    console.log(`Data: ${real ? 'the REAL owners sheet; only owner contact saves write to it (--fake for made-up data)' : 'fake data (.local/sheet.json; delete it to reset)'}`);
+    console.log(`Data: ${real ? 'the REAL owners sheet; only owner contact and lot address saves write to it (--fake for made-up data)' : 'fake data (.local/sheet.json; delete it to reset)'}`);
     console.log(`Fake users (password ${DEV_PASSWORD}): ${DEV_USERS.join(', ')}. "Sign in with Google" shows the emulator's pretend account picker.`);
     console.log('Emailed links appear in the browser console. Ctrl+C stops everything; the emulator forgets every account.\n');
   });
@@ -166,12 +166,17 @@ class ReadOnlySheetSource implements SheetSource {
     return this.inner.setOwnerContact(row, contact);
   }
 
+  /** @inheritdoc */
+  setLotAddress(row: number, address: LotAddress): Promise<void> {
+    return this.inner.setLotAddress(row, address);
+  }
+
   /**
    * Turns a write into a plain-words error the page shows.
    * @returns never; always rejects
    */
   private refuse(): Promise<void> {
-    return Promise.reject(new HttpError(403, 'The local preview only saves owner contact details to the real sheet. Use npm run dev:fake to try other changes.'));
+    return Promise.reject(new HttpError(403, 'The local preview only saves owner contact details and lot addresses to the real sheet. Use npm run dev:fake to try other changes.'));
   }
 }
 

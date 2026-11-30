@@ -219,6 +219,48 @@ describe('portal API', () => {
     expect(me.body).toMatchObject({ kind: 'member', gateCode: '3333' });
   });
 
+  it('should save a lot address into Lots J and K, after which the owner sees it on their lot', async () => {
+    const saved = await call('POST', '/api/admin/lots/address', 'admin@example.com', {
+      lot: '3',
+      houseNumber: ' 14A ',
+      street: 'Example Trail',
+      previous: { houseNumber: '', street: 'Example Trail' },
+    });
+    expect(saved).toEqual({ status: 200, body: { ok: true, lot: '3', houseNumber: '14A', street: 'Example Trail' } });
+    expect(sheetOnDisk().lots[2].slice(9, 11)).toEqual(['Example Trail', '14A']);
+    const me = await call('GET', '/api/me', 'owner@example.com');
+    expect(me.body.lots[1]).toMatchObject({ lot: '3', houseNumber: '14A', street: 'Example Trail' });
+  });
+
+  it('should refuse a lot address save from an owner, for an unknown lot, with odd characters, or after the sheet changed', async () => {
+    await call('GET', '/api/me', 'admin@example.com');
+    const before = JSON.stringify(sheetOnDisk().lots);
+    const lot2 = { lot: '2', houseNumber: '13', street: 'Example Trail', previous: { houseNumber: '12', street: 'Example Trail' } };
+    expect((await call('POST', '/api/admin/lots/address', 'owner@example.com', lot2)).status).toBe(403);
+    expect((await call('POST', '/api/admin/lots/address', 'admin@example.com', { ...lot2, lot: '999' })).status).toBe(404);
+    expect((await call('POST', '/api/admin/lots/address', 'admin@example.com', { ...lot2, houseNumber: '13 <b>' })).status).toBe(400);
+    expect((await call('POST', '/api/admin/lots/address', 'admin@example.com', { ...lot2, street: '=IMPORTXML("x")' })).status).toBe(400);
+    expect((await call('POST', '/api/admin/lots/address', 'admin@example.com', { ...lot2, houseNumber: '12345678901' })).status).toBe(400);
+    expect((await call('POST', '/api/admin/lots/address', 'admin@example.com', { ...lot2, previous: { houseNumber: '', street: 'Example Trail' } })).status).toBe(409);
+    expect((await call('POST', '/api/admin/lots/address', 'admin@example.com', { ...lot2, previous: undefined })).status).toBe(409);
+    expect(JSON.stringify(sheetOnDisk().lots)).toBe(before);
+  });
+
+  it('should save a house number for a lot whose street was typed in the sheet with characters the form refuses', async () => {
+    await call('GET', '/api/me', 'admin@example.com');
+    const values = sheetOnDisk();
+    values.lots[3][9] = 'Cove Rd & Main';
+    writeFileSync(workingFile, JSON.stringify(values));
+    const saved = await call('POST', '/api/admin/lots/address', 'admin@example.com', {
+      lot: '4',
+      houseNumber: '9',
+      street: 'Cove Rd & Main',
+      previous: { houseNumber: '', street: 'Cove Rd & Main' },
+    });
+    expect(saved.status).toBe(200);
+    expect(sheetOnDisk().lots[3].slice(9, 11)).toEqual(['Cove Rd & Main', '9']);
+  });
+
   it('should refuse a contact save with a bad email, an unknown owner, or a changed admin email', async () => {
     await call('GET', '/api/me', 'admin@example.com');
     const before = JSON.stringify(sheetOnDisk().owners);
@@ -427,8 +469,8 @@ describe('parseSheet', () => {
       requests: [],
     });
     expect(data.lots).toEqual([
-      { lot: '7', ownerIds: ['O-1', 'O-2'], status: 'Vacant lot', annualDues: 200, taxMap: '003-50-01-007.00', street: 'Example Trail', houseNumber: '41', assessedValue: 98500 },
-      { lot: '8', ownerIds: ['O-3'], status: 'Vacant lot', annualDues: 200, taxMap: '003-50-01-008.00', street: 'Example Trail', houseNumber: '', assessedValue: 0 },
+      { row: 2, lot: '7', ownerIds: ['O-1', 'O-2'], status: 'Vacant lot', annualDues: 200, taxMap: '003-50-01-007.00', street: 'Example Trail', houseNumber: '41', assessedValue: 98500 },
+      { row: 3, lot: '8', ownerIds: ['O-3'], status: 'Vacant lot', annualDues: 200, taxMap: '003-50-01-008.00', street: 'Example Trail', houseNumber: '', assessedValue: 0 },
     ]);
   });
 });

@@ -59,6 +59,8 @@ export interface Owner {
 
 /** A lot on the Lots tab. */
 export interface Lot {
+  /** Spreadsheet row number (2 = first data row). */
+  row: number;
   lot: string;
   ownerIds: string[];
   status: string;
@@ -158,6 +160,18 @@ export interface SheetSource {
    * @param contact the new values
    */
   setOwnerContact(row: number, contact: OwnerContact): Promise<void>;
+  /**
+   * Replaces a lot's Street and House number cells (only the ones given).
+   * @param row the lot's spreadsheet row
+   * @param address the new values
+   */
+  setLotAddress(row: number, address: LotAddress): Promise<void>;
+}
+
+/** A lot's address cells on the Lots tab: J Street, K House number. */
+export interface LotAddress {
+  street?: string;
+  houseNumber?: string;
 }
 
 /**
@@ -178,7 +192,7 @@ export async function readSheet(source: SheetSource, fresh = false): Promise<She
 export function parseSheet(values: SheetValues): SheetData {
   return {
     owners: values.owners.map((cells, index) => parseOwner(cells, index + 2)).filter((owner): owner is Owner => owner !== undefined),
-    lots: values.lots.map(parseLot).filter((lot): lot is Lot => lot !== undefined),
+    lots: values.lots.map((cells, index) => parseLot(cells, index + 2)).filter((lot): lot is Lot => lot !== undefined),
     ledger: values.payments.map(parseLedgerEntry).filter((entry): entry is LedgerEntry => entry !== undefined),
     requests: values.requests
       .map((cells, index) => parseRequest(cells, index + 2))
@@ -216,14 +230,16 @@ function parseOwner(cells: Cell[], row: number): Owner | undefined {
 /**
  * Parses one Lots row.
  * @param cells the row's cells
+ * @param row the spreadsheet row number
  * @returns the lot, or undefined for a row without a lot number
  */
-function parseLot(cells: Cell[]): Lot | undefined {
+function parseLot(cells: Cell[], row: number): Lot | undefined {
   const lot = text(cells[0]);
   if (!lot) {
     return undefined;
   }
   return {
+    row,
     lot,
     ownerIds: text(cells[1])
       .split(',')

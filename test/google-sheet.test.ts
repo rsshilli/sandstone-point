@@ -102,6 +102,24 @@ describe('Google Sheets source', () => {
     expect(JSON.parse(writes[2].body ?? '').values).toEqual([['a@x.com, b@x.com']]);
     expect(seen.filter((call) => call.url.includes('oauth2'))).toHaveLength(1);
   });
+
+  it('should write a lot address into Lots J (street) and K (house number) as RAW text, and skip an empty change', async () => {
+    const { fetchFn, seen } = fakeGoogle();
+    const source = new GoogleSheetSource(CONFIG, fetchFn);
+    await source.setLotAddress(52, { street: 'Sunset Cove Trail', houseNumber: '143' });
+    await source.setLotAddress(53, { houseNumber: '7' });
+    await source.setLotAddress(54, {});
+    const writes = seen.filter((call) => !call.url.includes('oauth2'));
+    expect(writes).toHaveLength(2);
+    expect(JSON.parse(writes[0].body ?? '')).toEqual({
+      valueInputOption: 'RAW',
+      data: [
+        { range: 'Lots!J52', values: [['Sunset Cove Trail']] },
+        { range: 'Lots!K52', values: [['143']] },
+      ],
+    });
+    expect(JSON.parse(writes[1].body ?? '').data).toEqual([{ range: 'Lots!K53', values: [['7']] }]);
+  });
 });
 
 describe('cached sheet source', () => {
@@ -117,6 +135,7 @@ describe('cached sheet source', () => {
       setRequestStatus: async () => undefined,
       setOwnerEmails: async () => undefined,
       setOwnerContact: async () => undefined,
+      setLotAddress: async () => undefined,
     };
     let now = 0;
     const cached = new CachedSheetSource(inner, 1000, () => now);

@@ -18,6 +18,8 @@ let filterWired = false;
 let ownerContacts = new Map();
 /** The owner record open in the contact window. */
 let openOwnerId = '';
+/** The lot open in the address window, as the page loaded it (admins only). */
+let openLot = null;
 /** The board's email (from /api/me, so it never sits in the published HTML). */
 let boardEmail = '';
 
@@ -100,17 +102,8 @@ function showMember(me) {
   showLotMap(mapSlot, me.lots.map((lot) => lot.lot)).catch((error) => {
     mapSlot.replaceChildren(el('p', { class: 'muted' }, error.message));
   });
-  fillRows(
-    'my-lots',
-    me.lots.map((lot) => {
-      const row = [lot.lot, lot.status || '—', lot.owners.join(', ') || '—', lot.taxNames.join('; ') || '—', num(money.format(lot.annualDues))];
-      if (SHOW_BALANCES) {
-        row.push(num(money.format(lot.balance)));
-      }
-      row.push(num(lot.assessedValue > 0 ? wholeDollars.format(lot.assessedValue) : '—'), lookUpLinks(lot));
-      return row;
-    }),
-  );
+  fillMyLots(me.lots, null);
+  loadLotShapes().then((shapes) => fillMyLots(me.lots, shapes));
   if (SHOW_BALANCES) {
     document.querySelectorAll('#member [data-balance]').forEach((part) => {
       part.hidden = false;
@@ -136,13 +129,49 @@ function showMember(me) {
 }
 
 /**
+ * Fills the "Your lots" table. It is drawn once straight away and again when the lot shapes
+ * arrive, so the Zillow links can frame each lot.
+ * @param {any[]} lots the member's lots from /api/me
+ * @param {{lots: Record<string, [number, number][]>, aerial: any} | null} shapes the traced lots, or null
+ */
+function fillMyLots(lots, shapes) {
+  fillRows(
+    'my-lots',
+    lots.map((lot) => {
+      const row = [lot.lot, lot.status || '—', lot.owners.join(', ') || '—', lot.taxNames.join('; ') || '—', num(money.format(lot.annualDues))];
+      if (SHOW_BALANCES) {
+        row.push(num(money.format(lot.balance)));
+      }
+      row.push(num(lot.assessedValue > 0 ? wholeDollars.format(lot.assessedValue) : '—'), lookUpLinks(lot, shapes));
+      return row;
+    }),
+  );
+}
+
+/**
+ * Loads the traced lot shapes (the same file the lot map uses, so the browser fetches it once).
+ * @returns {Promise<{lots: Record<string, [number, number][]>, aerial: any} | null>} null when it can't be read
+ */
+async function loadLotShapes() {
+  try {
+    const response = await fetch('/data/lot-map.json');
+    const map = response.ok ? await response.json() : null;
+    return map && map.lots && map.aerial ? map : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Builds a lot's "Look it up" cell: Zillow, Realtor.com and the county tax bill, each opening in
  * a new tab, with the tax map number to search by.
- * @param {{street: string, houseNumber: string, taxMap: string}} lot
+ * @param {{lot: string, street: string, houseNumber: string, taxMap: string}} lot
+ * @param {{lots: Record<string, [number, number][]>, aerial: any} | null} shapes the traced lots, or null
  * @returns {Node}
  */
-function lookUpLinks(lot) {
-  const links = propertyLinks(lot);
+function lookUpLinks(lot, shapes) {
+  const shape = shapes && Object.hasOwn(shapes.lots, lot.lot) ? shapes.lots[lot.lot] : undefined;
+  const links = propertyLinks(lot, shape, shapes?.aerial);
   if (links.length === 0) {
     return document.createTextNode('—');
   }
@@ -276,12 +305,13 @@ function selectTab(view) {
 function renderAllLots() {
   const query = document.getElementById('lot-filter').value.trim().toLowerCase();
   const shown = adminLots.filter(
-    (lot) => !query || lot.lot === query || [...lot.owners, ...lot.taxNames].join(' ').toLowerCase().includes(query),
+    (lot) => !query || lot.lot === query || [...lot.owners, ...lot.taxNames, addressOf(lot)].join(' ').toLowerCase().includes(query),
   );
   fillRows(
     'all-lots',
     shown.map((lot) => [
       lot.lot,
+      addressButton(lot),
       ownerLinks(lot.people, 'name'),
       ownerLinks(lot.people, 'taxName'),
       lot.status || '—',
@@ -290,6 +320,107 @@ function renderAllLots() {
       lot.hasLogin ? 'Yes' : 'No',
     ]),
   );
+}
+
+/**
+ * A lot's address as one line, e.g. "143 Sunset Cove Trail".
+ * @param {{houseNumber: string, street: string}} lot
+ * @returns {string} the address, or "" when neither part is known
+ */
+function addressOf(lot) {
+  return [lot.houseNumber, lot.street].filter((part) => part).join(' ');
+}
+
+/**
+ * The admin table's address cell: the address as a button that opens the address window, or
+ * "Add house number" when the lot has only a street (or "Add address" with neither).
+ * @param {any} lot the admin row
+ * @returns {Node}
+ */
+function addressButton(lot) {
+  const box = document.createDocumentFragment();
+  if (lot.houseNumber) {
+    box.append(addressLink(lot, addressOf(lot)));
+  } else {
+    if (lot.street) {
+      box.append(el('span', {}, lot.street));
+    }
+    box.append(addressLink(lot, lot.street ? 'Add house number' : 'Add address'));
+  }
+  return box;
+}
+
+/**
+ * One button that opens the address window for a lot.
+ * @param {any} lot the admin row
+ * @param {string} label the button text
+ * @returns {HTMLButtonElement}
+ */
+function addressLink(lot, label) {
+  const button = el('button', { type: 'button', class: 'link', title: `Edit lot ${lot.lot}'s address` }, label);
+  button.addEventListener('click', () => openLotAddress(lot.lot));
+  return button;
+}
+
+/**
+ * Opens the address window for a lot, filled with what the sheet has.
+ * @param {string} lotNumber the lot
+ */
+function openLotAddress(lotNumber) {
+  const dialog = document.getElementById('lot-dialog');
+  const form = document.getElementById('lot-form');
+  if (!dialog.dataset.wired) {
+    dialog.dataset.wired = 'yes';
+    dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
+    form.addEventListener('submit', saveLotAddress);
+  }
+  openLot = adminLots.find((lot) => lot.lot === lotNumber);
+  if (!openLot) {
+    showMessage('That lot is no longer in the sheet. Refresh the page.');
+    return;
+  }
+  document.getElementById('lot-title').textContent = `Lot ${openLot.lot} address`;
+  document.getElementById('lot-message').hidden = true;
+  form.elements.namedItem('houseNumber').value = openLot.houseNumber;
+  form.elements.namedItem('street').value = openLot.street;
+  dialog.showModal();
+  form.elements.namedItem(openLot.street ? 'houseNumber' : 'street').focus();
+}
+
+/**
+ * Saves the address window to the sheet, then redraws both lot tables (the admin's own lots
+ * may be among them) and closes the window.
+ * @param {SubmitEvent} event the form's submit
+ */
+async function saveLotAddress(event) {
+  event.preventDefault();
+  const form = event.target;
+  const button = form.querySelector('button[type=submit]');
+  const note = document.getElementById('lot-message');
+  button.disabled = true;
+  try {
+    await api('/api/admin/lots/address', {
+      method: 'POST',
+      body: {
+        lot: openLot.lot,
+        houseNumber: form.elements.namedItem('houseNumber').value,
+        street: form.elements.namedItem('street').value,
+        // What this page showed, so the server can refuse if the sheet changed since.
+        previous: { houseNumber: openLot.houseNumber, street: openLot.street },
+      },
+    });
+    const me = await api('/api/me');
+    showAdmin(me.allLots);
+    fillMyLots(me.lots, await loadLotShapes());
+    document.getElementById('lot-dialog').close();
+    showMessage(`Saved lot ${openLot.lot}'s address.`, 'info');
+  } catch (error) {
+    note.textContent = error.message;
+    note.className = 'message error';
+    note.hidden = false;
+  } finally {
+    button.disabled = false;
+  }
 }
 
 /**

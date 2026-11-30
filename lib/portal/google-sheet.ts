@@ -1,5 +1,5 @@
 import { createSign } from 'node:crypto';
-import { READ_RANGES, TABS, type Cell, type NewSignupRequest, type OwnerContact, type SheetSource, type SheetValues } from './sheet';
+import { READ_RANGES, TABS, type Cell, type LotAddress, type NewSignupRequest, type OwnerContact, type SheetSource, type SheetValues } from './sheet';
 
 /**
  * Which spreadsheet to open, and optionally a service account key. Without a key, the token
@@ -84,6 +84,20 @@ export class GoogleSheetSource implements SheetSource {
     }
     if (contact.mailingAddress !== undefined) {
       data.push({ range: `${TABS.owners}!G${row}`, values: [[contact.mailingAddress]] });
+    }
+    if (data.length > 0) {
+      await this.call('POST', '/values:batchUpdate', { valueInputOption: 'RAW', data });
+    }
+  }
+
+  /** @inheritdoc */
+  async setLotAddress(row: number, address: LotAddress): Promise<void> {
+    const data: { range: string; values: string[][] }[] = [];
+    if (address.street !== undefined) {
+      data.push({ range: `${TABS.lots}!J${row}`, values: [[address.street]] });
+    }
+    if (address.houseNumber !== undefined) {
+      data.push({ range: `${TABS.lots}!K${row}`, values: [[address.houseNumber]] });
     }
     if (data.length > 0) {
       await this.call('POST', '/values:batchUpdate', { valueInputOption: 'RAW', data });

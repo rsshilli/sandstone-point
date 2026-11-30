@@ -106,10 +106,10 @@
         <div class="requests" id="requests"></div>
 
         <h2>All lots</h2>
-        <label class="filter">Find a lot or owner <input id="lot-filter" type="search" placeholder="e.g. 52 or Smith" /></label>
+        <label class="filter">Find a lot, owner or street <input id="lot-filter" type="search" placeholder="e.g. 52, Smith or Sunset" /></label>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Lot</th><th>Owners</th><th>Name on tax record</th><th>Status</th><th class="num">Balance</th><th>Gate codes</th><th>Login</th></tr></thead>
+            <thead><tr><th>Lot</th><th>Address</th><th>Owners</th><th>Name on tax record</th><th>Status</th><th class="num">Balance</th><th>Gate codes</th><th>Login</th></tr></thead>
             <tbody id="all-lots"></tbody>
           </table>
         </div>
@@ -149,6 +149,20 @@
           <div class="actions">
             <button type="submit">Save to the owner records</button>
             <button type="button" class="secondary" data-close>Cancel</button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog id="lot-dialog" class="card owner-dialog" aria-labelledby="lot-title">
+        <h2 id="lot-title"></h2>
+        <p class="muted">The owner&rsquo;s Zillow and Realtor.com links use this address. It saves to the Lots tab of the owner records.</p>
+        <p class="message" id="lot-message" role="alert" hidden></p>
+        <form id="lot-form">
+          <label>House number <small>Leave blank if the lot has none yet</small><input name="houseNumber" autocomplete="off" maxlength="10" /></label>
+          <label>Street <input name="street" autocomplete="off" maxlength="80" /></label>
+          <div class="actions">
+            <button type="submit">Save address</button>
+            <button type="button" class="secondary" data-close>Close</button>
           </div>
         </form>
       </dialog>
