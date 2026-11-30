@@ -3,6 +3,7 @@
 import { api, goToLogin, isSignedIn, signOut } from './auth.js';
 import { showLotMap } from './lot-map.js';
 import { propertyLinks, TAX_SEARCH_URL } from './property-links.js';
+import { wireColumnTips } from './column-tips.js';
 
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const wholeDollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
@@ -31,11 +32,17 @@ async function main() {
     goToLogin();
     return;
   }
+  wireColumnTips();
   document.getElementById('sign-out').addEventListener('click', async () => {
     await signOut();
     location.assign('/');
   });
   try {
+    const previewId = new URLSearchParams(location.search).get('view-as');
+    if (previewId) {
+      showPreview(await api('/api/admin/view-as', { method: 'POST', body: { ownerId: previewId } }));
+      return;
+    }
     const me = await api('/api/me');
     document.getElementById('signed-in-as').textContent = `Signed in as ${me.email}`;
     boardEmail = me.boardEmail || '';
@@ -54,6 +61,43 @@ async function main() {
   } catch (error) {
     document.getElementById('greeting').textContent = 'My account';
     showMessage(error.message);
+  }
+}
+
+/**
+ * Draws an owner's page for an admin, as that owner sees it, under a banner saying so. The
+ * server leaves out the admin tools and switches the board form off; the request form a
+ * visitor page would show is drawn but can't be sent. Sign out is hidden, since it would sign
+ * the admin out.
+ * @param {any} page the /api/admin/view-as answer: the owner's page plus `previewOf`
+ */
+function showPreview(page) {
+  const who = page.previewOf;
+  document.title = `${who.name}'s page (preview) · Sandstone Point`;
+  document.getElementById('sign-out').hidden = true;
+  document.getElementById('signed-in-as').textContent = who.email ? `Their sign-in: ${who.email}` : 'No email on file, so they can’t sign in yet';
+  let note = `Preview: this is the page ${who.name} sees after signing in with ${who.email}. Nothing here can be sent or changed.`;
+  if (!who.active && page.kind === 'visitor') {
+    note = `Preview: ${who.name}'s record is Inactive, so signing in shows them the page for people not on the owner list. Nothing here can be sent.`;
+  } else if (!who.active) {
+    note = `Preview: ${who.name}'s record is Inactive, but ${who.email} is still on another active record, so signing in shows these lots. Nothing here can be sent or changed.`;
+  } else if (!who.email) {
+    note = `Preview: ${who.name} has no email on file, so they can’t sign in yet. This is the page they’ll see once one is added.`;
+  }
+  if (who.otherEmails?.length) {
+    note += ` Signing in with ${who.otherEmails.join(' or ')} can show more lots if that email is also on another record.`;
+  }
+  const banner = document.getElementById('preview-banner');
+  banner.textContent = `${note} `;
+  // Sign-in lasts only for this browser tab, so the preview opens in the admin's own tab.
+  banner.append(el('a', { href: '/portal.html#admin' }, 'Back to the admin page'));
+  banner.hidden = false;
+  boardEmail = page.boardEmail || '';
+  document.querySelectorAll('a[data-board-email]').forEach(linkToBoard);
+  if (page.kind === 'member') {
+    showMember(page, true);
+  } else {
+    showVisitor(page, true);
   }
 }
 
@@ -85,8 +129,9 @@ function boardLink(text, subject) {
 /**
  * Fills in the owner view.
  * @param {any} me the /api/me answer
+ * @param {boolean} [preview] an admin's preview: forms show but can't be sent
  */
-function showMember(me) {
+function showMember(me, preview = false) {
   document.getElementById('greeting').textContent = `Hello, ${me.name}`;
   const gate = document.getElementById('gate-code');
   if (me.gateCode) {
@@ -122,7 +167,14 @@ function showMember(me) {
   );
   document.getElementById('ledger-empty').hidden = me.ledger.length > 0;
   document.getElementById('ledger-wrap').hidden = me.ledger.length === 0;
-  if (me.canMessageBoard) {
+  if (me.canMessageBoard && preview) {
+    // An admin's preview: the owner would see this form, so show it, but it can't be sent.
+    document.getElementById('board-reply-to').textContent = me.email;
+    for (const field of document.getElementById('board-form').elements) {
+      field.disabled = true;
+    }
+    document.getElementById('board-message').hidden = false;
+  } else if (me.canMessageBoard) {
     wireBoardForm(me.email);
   }
   document.getElementById('member').hidden = false;
@@ -284,7 +336,8 @@ function showTabs() {
     tab.addEventListener('click', () => selectTab(tab.dataset.view));
   }
   tabs.hidden = false;
-  selectTab('member');
+  // "#admin" (the preview's way back) reopens the Admin tab; otherwise start on the owner page.
+  selectTab(location.hash === '#admin' ? 'admin' : 'member');
 }
 
 /**
@@ -510,6 +563,7 @@ async function openOwner(id) {
   }
   openOwnerId = id;
   document.getElementById('owner-title').textContent = owner.name || owner.taxName || owner.id;
+  document.getElementById('owner-preview').href = `/portal.html?view-as=${encodeURIComponent(id)}`;
   const facts = [
     owner.name && owner.taxName ? `Tax record: ${owner.taxName}` : '',
     owner.lots.length ? `Lot ${owner.lots.join(', ')}` : 'No lots',
@@ -716,8 +770,9 @@ async function review(card, decision, body) {
 /**
  * Shows the "not on the owner list yet" view: the request status, or the request form.
  * @param {any} me the /api/me answer
+ * @param {boolean} [preview] an admin's preview: the form shows but can't be sent
  */
-function showVisitor(me) {
+function showVisitor(me, preview = false) {
   document.getElementById('greeting').textContent = 'Welcome';
   const status = document.getElementById('request-status');
   const form = document.getElementById('request-form');
@@ -733,6 +788,14 @@ function showVisitor(me) {
       status.append(note);
     }
     form.hidden = false;
+    if (preview) {
+      // An admin's preview: show the form as the owner would see it, but it can't be sent.
+      for (const field of form.elements) {
+        field.disabled = true;
+      }
+      document.getElementById('visitor').hidden = false;
+      return;
+    }
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       const button = form.querySelector('button');

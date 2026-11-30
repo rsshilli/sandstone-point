@@ -46,6 +46,8 @@
       </div>
 
       <div id="message" class="message" role="alert" hidden></div>
+      <!-- Admins previewing an owner's page (portal.html?view-as=O-012) -->
+      <div id="preview-banner" class="message info preview-banner" role="status" hidden></div>
 
       <!-- Admins only: switch between their own owner page and the admin tools -->
       <div class="tabs" id="view-tabs" role="tablist" aria-label="Which page" hidden>
@@ -67,7 +69,16 @@
         <h2>Your lots</h2>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Lot</th><th>Status</th><th>Owners</th><th>Name on tax record</th><th class="num">HOA Yearly Dues</th><th class="num" data-balance hidden>Balance</th><th class="num">County value</th><th>Look it up</th></tr></thead>
+            <thead><tr>
+              <th title="Your lot number on the recorded plat of Sandstone Point.">Lot</th>
+              <th title="What is on the lot: House built, Under construction or Vacant lot. The board keeps this up to date.">Status</th>
+              <th title="The people on the HOA&rsquo;s owner record for this lot.">Owners</th>
+              <th title="The owner name on the Wayne County property tax bill. A company or trust shows up here.">Name on tax record</th>
+              <th class="num" title="What the Sandstone Point HOA charges for this lot each year. This is not your property tax.">HOA Yearly Dues</th>
+              <th class="num" data-balance hidden title="HOA dues still owed on this lot after payments. A minus sign means a credit.">Balance</th>
+              <th class="num" title="The assessed value on the 2026 Wayne County tax bill, for the house and land together. A home can sell for more or less.">County value</th>
+              <th title="Zillow opens its map on your lot. Realtor.com searches your address. Tax bill copies your map number for the county&rsquo;s tax search.">Look it up</th>
+            </tr></thead>
             <tbody id="my-lots"></tbody>
           </table>
         </div>
@@ -79,7 +90,14 @@
           <p class="muted" id="ledger-empty" hidden>Nothing recorded yet.</p>
           <div class="table-wrap" id="ledger-wrap">
             <table>
-              <thead><tr><th>Date</th><th>Lot</th><th>What</th><th class="num">Charge</th><th class="num">Paid</th><th>How</th></tr></thead>
+              <thead><tr>
+                <th title="When the charge or payment was recorded.">Date</th>
+                <th title="Which of your lots it is for.">Lot</th>
+                <th title="What the charge or payment was for, such as a year&rsquo;s dues.">What</th>
+                <th class="num" title="An amount the HOA billed.">Charge</th>
+                <th class="num" title="An amount paid to the HOA.">Paid</th>
+                <th title="How it was paid, such as Check or Online.">How</th>
+              </tr></thead>
               <tbody id="ledger"></tbody>
             </table>
           </div>
@@ -109,7 +127,16 @@
         <label class="filter">Find a lot, owner or street <input id="lot-filter" type="search" placeholder="e.g. 52, Smith or Sunset" /></label>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Lot</th><th>Address</th><th>Owners</th><th>Name on tax record</th><th>Status</th><th class="num">Balance</th><th>Gate codes</th><th>Login</th></tr></thead>
+            <thead><tr>
+              <th title="Lot number on the recorded plat.">Lot</th>
+              <th title="Where the lot itself is (the house or land), not the owner&rsquo;s mailing address. Click it to add a house number or fix the street. Owners&rsquo; Zillow and Realtor.com links use it.">Address</th>
+              <th title="People on the owner records for this lot. Click a name for their email, phone and mailing address.">Owners</th>
+              <th title="The owner name on the Wayne County property tax bill, where companies and trusts appear. Click it for that record&rsquo;s contact details.">Name on tax record</th>
+              <th title="What is on the lot: House built, Under construction or Vacant lot. Click it to change.">Status</th>
+              <th class="num" title="HOA dues still owed on this lot after payments, from the Payments tab. A minus sign means a credit.">Balance</th>
+              <th title="The gate codes of this lot&rsquo;s active owners.">Gate codes</th>
+              <th title="Yes when at least one active owner of this lot has an email on file, so they can sign in to this site.">Login</th>
+            </tr></thead>
             <tbody id="all-lots"></tbody>
           </table>
         </div>
@@ -134,6 +161,7 @@
       <dialog id="owner-dialog" class="card owner-dialog" aria-labelledby="owner-title">
         <h2 id="owner-title"></h2>
         <p class="muted" id="owner-summary"></p>
+        <p><a id="owner-preview">See what they see &rarr;</a> <small class="muted">Shows their owner page, read-only, with a link back here.</small></p>
         <p class="message" id="owner-message" role="alert" hidden></p>
         <div id="owner-view">
           <dl id="owner-details"></dl>

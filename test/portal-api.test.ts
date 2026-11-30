@@ -219,6 +219,57 @@ describe('portal API', () => {
     expect(me.body).toMatchObject({ kind: 'member', gateCode: '3333' });
   });
 
+  it('should show an admin an owner’s page exactly as that owner’s own sign-in does, without admin tools', async () => {
+    deps.mailer = { send: async () => undefined };
+    const preview = await call('POST', '/api/admin/view-as', 'admin@example.com', { ownerId: 'O-002' });
+    const own = await call('GET', '/api/me', 'owner@example.com');
+    expect(preview.status).toBe(200);
+    const { previewOf, ...page } = preview.body;
+    expect(page).toEqual(own.body);
+    expect(page.canMessageBoard).toBe(true);
+    expect(previewOf).toEqual({ ownerId: 'O-002', name: 'Pat Owner', email: 'owner@example.com', otherEmails: [], active: true });
+    const adminPreview = await call('POST', '/api/admin/view-as', 'admin@example.com', { ownerId: 'O-001' });
+    expect(adminPreview.body.allLots).toBeUndefined();
+    expect(adminPreview.body.lots.map((lot: { lot: string }) => lot.lot)).toEqual(['1']);
+  });
+
+  it('should preview a record with no email as that record alone, and an Inactive record as the visitor page', async () => {
+    const noEmail = await call('POST', '/api/admin/view-as', 'admin@example.com', { ownerId: 'O-004' });
+    expect(noEmail.body).toMatchObject({ kind: 'member', email: '', gateCode: '4444', previewOf: { ownerId: 'O-004', email: '' } });
+    expect(noEmail.body.lots.map((lot: { lot: string }) => lot.lot)).toEqual(['4']);
+    const inactive = await call('POST', '/api/admin/view-as', 'admin@example.com', { ownerId: 'O-005' });
+    expect(inactive.body).toMatchObject({ kind: 'visitor', request: null, previewOf: { ownerId: 'O-005', active: false } });
+    expect(inactive.body.lots).toBeUndefined();
+    expect(inactive.body.gateCode).toBeUndefined();
+  });
+
+  it('should preview an Inactive record the way its email signs in: another active record’s lots, or a pending request', async () => {
+    const values = JSON.parse(readFileSync(SEED, 'utf8')) as SheetValues;
+    values.owners.push(['O-006', 'FORMER LLC', '', '', 'former@example.com', '', '', 'Owner', '6666', 'Active', '']);
+    values.lots[5][1] = 'O-006';
+    writeFileSync(workingFile, JSON.stringify(values));
+    const stillOwns = await call('POST', '/api/admin/view-as', 'admin@example.com', { ownerId: 'O-005' });
+    const ownSignIn = await call('GET', '/api/me', 'former@example.com');
+    const { previewOf, ...page } = stillOwns.body;
+    expect(page).toEqual(ownSignIn.body);
+    expect(page).toMatchObject({ kind: 'member', gateCode: '6666' });
+    expect(previewOf).toMatchObject({ ownerId: 'O-005', active: false });
+
+    values.owners.pop();
+    values.requests.push(['2026-11-21', 'Frankie', 'former@example.com', '', '5', 'Pending', '', '', '']);
+    writeFileSync(workingFile, JSON.stringify(values));
+    const pending = await call('POST', '/api/admin/view-as', 'admin@example.com', { ownerId: 'O-005' });
+    expect(pending.body).toMatchObject({ kind: 'visitor', request: { status: 'Pending', submitted: '2026-11-21' } });
+  });
+
+  it('should refuse a page preview to owners, strangers and unknown records', async () => {
+    expect((await call('POST', '/api/admin/view-as', 'owner@example.com', { ownerId: 'O-001' })).status).toBe(403);
+    expect((await call('POST', '/api/admin/view-as', 'stranger@example.com', { ownerId: 'O-002' })).status).toBe(403);
+    expect((await call('POST', '/api/admin/view-as', 'former@example.com', { ownerId: 'O-002' })).status).toBe(403);
+    expect((await call('POST', '/api/admin/view-as', undefined, { ownerId: 'O-002' })).status).toBe(401);
+    expect((await call('POST', '/api/admin/view-as', 'admin@example.com', { ownerId: 'O-999' })).status).toBe(404);
+  });
+
   it('should save a lot status into Lots E and an address into J and K, after which the owner sees them on their lot', async () => {
     const saved = await call('POST', '/api/admin/lots/update', 'admin@example.com', {
       lot: '3',

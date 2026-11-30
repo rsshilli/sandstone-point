@@ -119,7 +119,8 @@ export class HttpError extends Error {
  * - POST /api/admin/requests/reject   admins: turn a request down
  * - GET  /api/admin/owners            admins: every owner record with its contact details
  * - POST /api/admin/owners/contact    admins: change an owner's email(s), phone and mailing address
- * - POST /api/admin/lots/update       admins: change a lot's status, house number and street
+ * - POST /api/admin/view-as          admins: an owner's page as that owner sees it (read-only preview)
+ * - POST /api/admin/lots/update      admins: change a lot's status, house number and street
  * - POST /api/messages                owners: email a message to the board's mailing list
  * @param request the incoming call
  * @param deps the sheet, the token checker, the board mailer and the clock
@@ -145,6 +146,8 @@ export async function handleApiRequest(request: ApiRequest, deps: ApiDeps): Prom
         return { status: 200, body: listOwnerContacts(requireAdmin(identity, await readSheet(deps.source))) };
       case 'POST /api/admin/owners/contact':
         return await saveOwnerContact(identity, parseBody(request.body), deps.source);
+      case 'POST /api/admin/view-as':
+        return previewOwnerPage(identity, parseBody(request.body), await readSheet(deps.source), Boolean(deps.mailer));
       case 'POST /api/admin/lots/update':
         return await saveLotDetails(identity, parseBody(request.body), deps.source);
       case 'POST /api/messages':
@@ -185,6 +188,18 @@ export function describeMe(identity: Identity, data: SheetData, canMessageBoard 
       boardEmail: BOARD_EMAIL,
     };
   }
+  return describeMember(records, identity.email, data, canMessageBoard);
+}
+
+/**
+ * Builds an owner's page: their lots, balance, gate code and ledger, and for an admin every lot.
+ * @param records the owner records the person is on (at least one, all active)
+ * @param email the email they sign in with
+ * @param data the sheet
+ * @param canMessageBoard whether the "Message the board" form works
+ * @returns the view
+ */
+function describeMember(records: Owner[], email: string, data: SheetData, canMessageBoard: boolean): Record<string, unknown> {
   const ids = new Set(records.map((owner) => owner.id));
   const myLots = data.lots.filter((lot) => lot.ownerIds.some((id) => ids.has(id)));
   const lots = myLots.map((lot) => describeLot(lot, data));
@@ -192,7 +207,7 @@ export function describeMe(identity: Identity, data: SheetData, canMessageBoard 
   const isAdmin = records.some((owner) => owner.role === 'Admin');
   return {
     kind: 'member',
-    email: identity.email,
+    email,
     name: displayName(records.find((owner) => owner.firstName || owner.lastName) ?? records[0]),
     role: isAdmin ? 'Admin' : 'Owner',
     gateCode: [...new Set(records.map((owner) => owner.gateCode).filter((code) => code))].join(', '),
@@ -203,6 +218,45 @@ export function describeMe(identity: Identity, data: SheetData, canMessageBoard 
     canMessageBoard,
     boardEmail: BOARD_EMAIL,
   };
+}
+
+/**
+ * Lets an admin see an owner's page as that owner sees it, read-only. Nothing is signed in as
+ * them: the page is built here from the sheet and the admin's page only draws it, with every
+ * form switched off and no admin tools (even when the owner is an admin).
+ * - With an email on the record: exactly what signing in with its first email shows, which
+ *   includes any other active records (an LLC, a trust) with the same email, even when this one
+ *   is Inactive, and their sign-up request status when they're on none.
+ * - With no email: what they would see once one is added (this record alone), or the visitor
+ *   page when the record is Inactive.
+ * @param identity the admin
+ * @param body the parsed body: ownerId
+ * @param data the sheet
+ * @param canMessageBoard whether owners get the "Message the board" form (a mailer is set up)
+ * @returns the preview, with `previewOf` naming whose page it is
+ */
+function previewOwnerPage(identity: Identity, body: Record<string, unknown>, data: SheetData, canMessageBoard: boolean): ApiResponse {
+  requireAdmin(identity, data);
+  const owner = data.owners.find((candidate) => candidate.id === body.ownerId);
+  if (!owner) {
+    throw new HttpError(404, 'That owner record is no longer in the sheet. Refresh the page.');
+  }
+  const email = owner.emails[0] ?? '';
+  const previewOf = { ownerId: owner.id, name: displayName(owner), email, otherEmails: owner.emails.slice(1), active: owner.active };
+  // canMessageBoard as the owner would get it, so the preview shows the form they'd see; the
+  // page draws it switched off, and a message sent from here would come from the admin anyway.
+  let page: Record<string, unknown>;
+  if (email) {
+    // Exactly what signing in with this email shows: other active records with the same email
+    // (an LLC they still hold) count even when this one is Inactive, and so does a sign-up request.
+    page = describeMe({ email, sub: '' }, data, canMessageBoard) as Record<string, unknown>;
+  } else if (owner.active) {
+    page = describeMember([owner], email, data, canMessageBoard);
+  } else {
+    page = { kind: 'visitor', email, request: null, boardEmail: BOARD_EMAIL };
+  }
+  delete page.allLots;
+  return { status: 200, body: { ...page, previewOf } };
 }
 
 /**

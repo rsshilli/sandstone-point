@@ -133,6 +133,14 @@ button.facebook:hover { background: #166fe5; }
 table { border-collapse: collapse; width: 100%; font-size: 0.98rem; }
 th, td { text-align: left; padding: 0.6rem 0.8rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { background: var(--tint); font-weight: 700; white-space: nowrap; }
+/* A dotted underline says "point at or tap me for what this column means" (js/column-tips.js). */
+th[title], th[data-tip] { cursor: help; text-decoration: underline dotted var(--ink-soft); text-underline-offset: 0.25em; }
+.preview-banner { font-weight: 600; border-left: 4px solid var(--sun); }
+.column-tip {
+  position: fixed; z-index: 50; max-width: min(22rem, calc(100vw - 12px)); padding: 0.55rem 0.75rem;
+  background: var(--ink); color: var(--surface); border-radius: 0.5rem; font-size: 0.92rem; font-weight: 400;
+  line-height: 1.4; white-space: normal; pointer-events: none; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
 tr:last-child td { border-bottom: 0; }
 td.num, th.num { text-align: right; white-space: nowrap; }
 .filter { max-width: 22rem; margin-bottom: 0.75rem; }
